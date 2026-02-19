@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pdm config:*)",
+      "Bash(pdm init:*)",
+      "Bash(pdm add:*)",
+      "Bash(python3:*)",
+      "Bash(pdm run python:*)",
+      "Bash(pdm venv create:*)",
+      "Bash(pdm use:*)",
+      "Bash(pdm install:*)"
+    ]
+  }
+}
