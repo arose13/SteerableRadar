@@ -2,6 +2,36 @@ import streamlit as st
 import numpy as np
 import plotly.graph_objects as go
 from steerableradar.model import LinearArray
+from steerableradar.constants import (
+    ACTIVE_COLOR,
+    ANGLES,
+    C,
+    DB_MAX,
+    DB_MIN,
+    FIELD_MODES,
+    FIELD_Y_MIN,
+    FIELD_Y_SCALE,
+    FREQ_DEFAULT,
+    FREQ_MAX,
+    FREQ_MIN,
+    FREQ_STEP,
+    GRATING_LOBE_THRESHOLD,
+    INACTIVE_COLOR,
+    LOG_EPSILON,
+    MAX_DIM_SCALE,
+    NUM_ELEMENTS_DEFAULT,
+    NUM_ELEMENTS_MAX,
+    NUM_ELEMENTS_MIN,
+    PLOT_HEIGHT,
+    RESOLUTION,
+    SPACING_DEFAULT,
+    SPACING_MAX,
+    SPACING_MIN,
+    SPACING_STEP,
+    STEER_DEFAULT,
+    STEER_MAX,
+    STEER_MIN,
+)
 
 st.set_page_config(page_title="Phased Array Radar Simulator", layout="wide")
 
@@ -9,21 +39,18 @@ st.title("📡 Phased Array Radar: Component Analysis")
 
 # --- Sidebar Controls ---
 st.sidebar.header("Array Configuration")
-freq_ghz = st.sidebar.slider("Frequency (GHz)", 1.0, 30.0, 10.0, step=0.1)
-c = 3e8
-wavelength = c / (freq_ghz * 1e9)
+freq_ghz = st.sidebar.slider("Frequency (GHz)", FREQ_MIN, FREQ_MAX, FREQ_DEFAULT, step=FREQ_STEP)
+wavelength = C / (freq_ghz * 1e9)
 
-num_elements = st.sidebar.slider("Number of Elements", 2, 64, 16)
-spacing_factor = st.sidebar.slider("Spacing (relative to λ)", 0.1, 2.0, 0.5, step=0.01)
+num_elements = st.sidebar.slider("Number of Elements", NUM_ELEMENTS_MIN, NUM_ELEMENTS_MAX, NUM_ELEMENTS_DEFAULT)
+spacing_factor = st.sidebar.slider("Spacing (relative to λ)", SPACING_MIN, SPACING_MAX, SPACING_DEFAULT, step=SPACING_STEP)
 spacing = wavelength * spacing_factor
 
 st.sidebar.header("Beam Steering")
-steer_angle = st.sidebar.slider("Steering Angle (degrees)", -90, 90, 0)
+steer_angle = st.sidebar.slider("Steering Angle (degrees)", STEER_MIN, STEER_MAX, STEER_DEFAULT)
 
 st.sidebar.header("Analysis Mode")
-viz_mode = st.sidebar.radio(
-    "2D Field Mode", ["Intensity (Energy)", "Wavefronts (Phase)"]
-)
+viz_mode = st.sidebar.radio("2D Field Mode", FIELD_MODES)
 show_n = st.sidebar.slider("Active Elements", 1, num_elements, num_elements)
 
 # --- Simulation Logic ---
@@ -46,19 +73,17 @@ class ActiveArray(LinearArray):
 active_array = ActiveArray(active_positions, wavelength)
 
 # 1. Beam Pattern Calculation
-angles = np.linspace(-90, 90, 500)
-af = active_array.array_factor(angles, steer_angle)
-power_db = 20 * np.log10(np.abs(af) + 1e-10)
+af = active_array.array_factor(ANGLES, steer_angle)
+power_db = 20 * np.log10(np.abs(af) + LOG_EPSILON)
 
 # 2. 2D Field Calculation
-res = 150
-max_dim = num_elements * spacing * 1.5
-x_vec = np.linspace(-max_dim, max_dim, res)
-y_vec = np.linspace(0.01, max_dim * 2.5, res)
+max_dim = num_elements * spacing * MAX_DIM_SCALE
+x_vec = np.linspace(-max_dim, max_dim, RESOLUTION)
+y_vec = np.linspace(FIELD_Y_MIN, max_dim * FIELD_Y_SCALE, RESOLUTION)
 X, Y = np.meshgrid(x_vec, y_vec)
 field = active_array.get_2d_field(X, Y, steer_angle)
 
-if viz_mode == "Intensity (Energy)":
+if viz_mode == FIELD_MODES[0]:
     display_data = np.abs(field) ** 2
     colorscale = "Viridis"
 else:
@@ -73,15 +98,15 @@ with col1:
     st.subheader(f"Beam Pattern ({show_n} elements)")
     fig1 = go.Figure()
     fig1.add_trace(
-        go.Scatter(x=angles, y=power_db, mode="lines", name="Active Pattern")
+        go.Scatter(x=ANGLES, y=power_db, mode="lines", name="Active Pattern")
     )
     fig1.add_vline(x=steer_angle, line_dash="dash", line_color="red")
 
     fig1.update_layout(
         xaxis_title="Angle (degrees)",
         yaxis_title="Normalized Gain (dB)",
-        yaxis_range=[-40, 5],
-        height=500,
+        yaxis_range=[DB_MIN, DB_MAX],
+        height=PLOT_HEIGHT,
         template="plotly_dark",
     )
     st.plotly_chart(fig1, use_container_width=True)
@@ -100,7 +125,7 @@ with col2:
             x=full_array.positions[:show_n],
             y=np.zeros(show_n),
             mode="markers",
-            marker=dict(color="cyan", size=6, symbol="circle"),
+            marker=dict(color=ACTIVE_COLOR, size=6, symbol="circle"),
             name="Active",
         )
     )
@@ -110,7 +135,7 @@ with col2:
                 x=full_array.positions[show_n:],
                 y=np.zeros(num_elements - show_n),
                 mode="markers",
-                marker=dict(color="gray", size=4, symbol="x"),
+                marker=dict(color=INACTIVE_COLOR, size=4, symbol="x"),
                 name="Inactive",
             )
         )
@@ -118,11 +143,11 @@ with col2:
     fig2.update_layout(
         xaxis_title="X (meters)",
         yaxis_title="Y (meters)",
-        height=500,
+        height=PLOT_HEIGHT,
         template="plotly_dark",
     )
     st.plotly_chart(fig2, use_container_width=True)
 
 st.sidebar.info(f"Visualizing {show_n} of {num_elements} elements")
-if spacing_factor > 0.5:
+if spacing_factor > GRATING_LOBE_THRESHOLD:
     st.sidebar.warning("Grating lobes present")

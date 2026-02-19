@@ -14,12 +14,36 @@ from bokeh.palettes import RdBu11, Viridis256
 from bokeh.plotting import figure
 
 from steerableradar.model import LinearArray
-
-
-C = 3e8
-ANGLES = np.linspace(-90.0, 90.0, 500)
-RESOLUTION = 150
-FIELD_MODES = ["Intensity (Energy)", "Wavefronts (Phase)"]
+from steerableradar.constants import (
+    ACTIVE_COLOR,
+    ANGLES,
+    C,
+    DB_MAX,
+    DB_MIN,
+    FIELD_MODES,
+    FIELD_Y_MIN,
+    FIELD_Y_SCALE,
+    FREQ_DEFAULT,
+    FREQ_MAX,
+    FREQ_MIN,
+    FREQ_STEP,
+    GRATING_LOBE_THRESHOLD,
+    INACTIVE_COLOR,
+    LOG_EPSILON,
+    MAX_DIM_SCALE,
+    NUM_ELEMENTS_DEFAULT,
+    NUM_ELEMENTS_MAX,
+    NUM_ELEMENTS_MIN,
+    PLOT_HEIGHT,
+    RESOLUTION,
+    SPACING_DEFAULT,
+    SPACING_MAX,
+    SPACING_MIN,
+    SPACING_STEP,
+    STEER_DEFAULT,
+    STEER_MAX,
+    STEER_MIN,
+)
 
 
 class ActiveArray(LinearArray):
@@ -46,15 +70,15 @@ def compute_state(
     active_array = ActiveArray(active_positions, wavelength)
 
     af = active_array.array_factor(ANGLES, steer_angle)
-    power_db = 20 * np.log10(np.abs(af) + 1e-10)
+    power_db = 20 * np.log10(np.abs(af) + LOG_EPSILON)
 
-    max_dim = num_elements * spacing * 1.5
+    max_dim = num_elements * spacing * MAX_DIM_SCALE
     x_vec = np.linspace(-max_dim, max_dim, RESOLUTION)
-    y_vec = np.linspace(0.01, max_dim * 2.5, RESOLUTION)
+    y_vec = np.linspace(FIELD_Y_MIN, max_dim * FIELD_Y_SCALE, RESOLUTION)
     x_grid, y_grid = np.meshgrid(x_vec, y_vec)
     field = active_array.get_2d_field(x_grid, y_grid, steer_angle)
 
-    if viz_mode == "Intensity (Energy)":
+    if viz_mode == FIELD_MODES[0]:
         display_data = np.abs(field) ** 2
         palette = Viridis256
         low = float(np.min(display_data))
@@ -88,15 +112,15 @@ doc = curdoc()
 doc.title = "Phased Array Radar Simulator"
 doc.theme = "dark_minimal"
 
-freq_slider = Slider(title="Frequency (GHz)", start=1.0, end=30.0, value=10.0, step=0.1)
+freq_slider = Slider(title="Frequency (GHz)", start=FREQ_MIN, end=FREQ_MAX, value=FREQ_DEFAULT, step=FREQ_STEP)
 num_elements_slider = Slider(
-    title="Number of Elements", start=2, end=64, value=16, step=1
+    title="Number of Elements", start=NUM_ELEMENTS_MIN, end=NUM_ELEMENTS_MAX, value=NUM_ELEMENTS_DEFAULT, step=1
 )
 spacing_slider = Slider(
-    title="Spacing (relative to lambda)", start=0.1, end=2.0, value=0.5, step=0.01
+    title="Spacing (relative to lambda)", start=SPACING_MIN, end=SPACING_MAX, value=SPACING_DEFAULT, step=SPACING_STEP
 )
 steer_slider = Slider(
-    title="Steering Angle (degrees)", start=-90, end=90, value=0, step=1
+    title="Steering Angle (degrees)", start=STEER_MIN, end=STEER_MAX, value=STEER_DEFAULT, step=1
 )
 mode_select = Select(title="2D Field Mode", value=FIELD_MODES[0], options=FIELD_MODES)
 active_slider = Slider(
@@ -125,10 +149,10 @@ inactive_source = ColumnDataSource(data={"x": [], "y": []})
 beam_fig = figure(
     title="Beam Pattern",
     width=620,
-    height=500,
+    height=PLOT_HEIGHT,
     x_axis_label="Angle (degrees)",
     y_axis_label="Normalized Gain (dB)",
-    y_range=(-40, 5),
+    y_range=(DB_MIN, DB_MAX),
 )
 beam_fig.line("angle", "power_db", source=beam_source, line_width=2)
 steer_line = Span(
@@ -141,7 +165,7 @@ color_mapper = LinearColorMapper(palette=Viridis256, low=0.0, high=1.0)
 field_fig = figure(
     title="Component View",
     width=620,
-    height=500,
+    height=PLOT_HEIGHT,
     x_axis_label="X (meters)",
     y_axis_label="Y (meters)",
 )
@@ -155,14 +179,14 @@ field_fig.image(
     color_mapper=color_mapper,
 )
 field_fig.circle(
-    "x", "y", source=active_source, size=7, color="cyan", legend_label="Active"
+    "x", "y", source=active_source, size=7, color=ACTIVE_COLOR, legend_label="Active"
 )
 field_fig.x(
     "x",
     "y",
     source=inactive_source,
     size=7,
-    color="gray",
+    color=INACTIVE_COLOR,
     line_width=2,
     legend_label="Inactive",
 )
@@ -227,7 +251,7 @@ def update_plot(attr, old, new) -> None:
     info_div.text = (
         f"Visualizing {active_slider.value} of {num_elements_slider.value} elements"
     )
-    if spacing_slider.value > 0.5:
+    if spacing_slider.value > GRATING_LOBE_THRESHOLD:
         warning_div.text = "Warning: Grating lobes present"
     else:
         warning_div.text = ""
